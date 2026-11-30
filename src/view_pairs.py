@@ -40,10 +40,10 @@ def draw(img, boxes, scale, preds=()):
     return img
 
 
-def show(left, right, top_left, bottom):
+def show(left, right, left_title, right_title, bottom):
     view = np.hstack([left, np.full((left.shape[0], 6, 3), 255, np.uint8), right])
-    cv2.putText(view, top_left, (10, 30), 0, 0.8, (255, 255, 255), 2)
-    cv2.putText(view, "events" + ("  | green = event model" if "green" in top_left else ""), (left.shape[1] + 16, 30), 0, 0.8, (255, 255, 255), 2)
+    cv2.putText(view, left_title, (10, 30), 0, 0.8, (255, 255, 255), 2)
+    cv2.putText(view, right_title, (left.shape[1] + 16, 30), 0, 0.8, (255, 255, 255), 2)
     cv2.putText(view, bottom, (10, view.shape[0] - 12), 0, 0.5, (255, 255, 255), 1)
     cv2.imshow("pairs", view)
 
@@ -101,7 +101,10 @@ def main():
                 t_now = int(samples.loc[stem, "timestamp_us"]) - 1_000_000  # start 1 s before the labelled moment
                 t_now = max(t_now, int(rec[0][0]) + 30_000)
         prep = lambda g: cv2.cvtColor(clahe(g) if use_clahe else g, cv2.COLOR_GRAY2BGR)
-        tag = f"{i + 1}/{len(names)}  frame{' + CLAHE' if use_clahe else ''}{'  | green = old model' if detect_on else ''}"
+        frame_name = "Frame + CLAHE" if use_clahe else "Frame"
+        titles = (f"Old model on: {frame_name}", "Event model on: Events") if detect_on else (frame_name, "Events")
+        legend = "   yellow = labelled crack, green = detected crack" if detect_on else "   yellow = labelled crack"
+        where = f"{i + 1}/{len(names)}  {stem.split('__', 1)[1]}"
         if not playing:
             frame = cv2.imread(str(root / "frames" / "images" / args.split / n), cv2.IMREAD_GRAYSCALE)
             events = cv2.imread(str(root / "events" / "images" / args.split / n))
@@ -109,7 +112,7 @@ def main():
             eb = boxes_from_lines((root / "events" / "labels" / args.split / f"{stem}.txt").read_text().splitlines())
             left = prep(frame)
             show(draw(left, fb, args.scale, predict(old_model if detect_on else None, left, args.conf)), draw(events, eb, args.scale, predict(event_model if detect_on else None, events, args.conf)),
-                 tag, stem.split("__", 1)[1] + "   (still)")
+                 *titles, where + "   (still)" + legend)
             key = cv2.waitKeyEx(0)
         else:
             t, x, y, p, frames, ft, lab = rec
@@ -119,8 +122,8 @@ def main():
             frame = frames[np.searchsorted(ft, t_now, side="right") - 1] if t_now >= ft[0] else frames[0]  # latest frame so far
             boxes = label_boxes(lab, t_now)
             left = prep(frame)
-            show(draw(left, boxes, args.scale, predict(old_model if detect_on else None, left, args.conf)), draw(events, boxes, args.scale, predict(event_model if detect_on else None, events, args.conf)), tag,
-                 f"{stem.split('__', 1)[1]}   LIVE t={t_now / 1e6:.3f}s  {win_us // 1000} ms window  x{args.speed}")
+            show(draw(left, boxes, args.scale, predict(old_model if detect_on else None, left, args.conf)), draw(events, boxes, args.scale, predict(event_model if detect_on else None, events, args.conf)), *titles,
+                 f"{where}   LIVE t={t_now / 1e6:.3f}s  {win_us // 1000} ms window  x{args.speed}" + legend)
             key = cv2.waitKeyEx(max(1, int(STEP_US / 1000 / args.speed)))
             t_now += STEP_US
             if t_now > t[-1]:
