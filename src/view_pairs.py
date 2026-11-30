@@ -62,14 +62,24 @@ def main():
     ap.add_argument("--raw", default="data/evCIVIL_Field_dataset")
     ap.add_argument("--scale", type=float, default=2.0)
     ap.add_argument("--speed", type=float, default=0.5)  # playback speed (1 = real time)
+    ap.add_argument("--play", action="store_true")  # start playing live events right away
     args = ap.parse_args()
     root = Path(args.data)
     samples = pd.read_csv(args.samples).set_index("image")
     names = sorted(f.name for f in (root / "frames" / "images" / args.split).glob("*.png"))
     i, use_clahe, playing, rec, rec_dir = 0, False, False, None, None
+    key = ord(" ") if args.play else None  # --play acts like pressing space on the first pair
     print("d / right: next   a / left: back   space: play/pause live events   c: CLAHE on/off   q / Esc: quit")
     while True:
         n, stem = names[i], names[i][:-4]
+        if key == ord(" "):
+            playing = not playing
+            if playing:
+                seq_dir = Path(args.raw) / samples.loc[stem, "sequence"]
+                if seq_dir != rec_dir:
+                    rec, rec_dir = load_recording(seq_dir), seq_dir
+                t_now = int(samples.loc[stem, "timestamp_us"]) - 1_000_000  # start 1 s before the labelled moment
+                t_now = max(t_now, int(rec[0][0]) + 30_000)
         prep = lambda g: cv2.cvtColor(clahe(g) if use_clahe else g, cv2.COLOR_GRAY2BGR)
         tag = f"{i + 1}/{len(names)}  frame{' + CLAHE' if use_clahe else ''}"
         if not playing:
@@ -99,14 +109,6 @@ def main():
             playing = False
         elif key == ord("c"):
             use_clahe = not use_clahe
-        elif key == ord(" "):
-            playing = not playing
-            if playing:
-                seq_dir = Path(args.raw) / samples.loc[stem, "sequence"]
-                if seq_dir != rec_dir:
-                    rec, rec_dir = load_recording(seq_dir), seq_dir
-                t_now = int(samples.loc[stem, "timestamp_us"]) - 1_000_000  # start 1 s before the labelled moment
-                t_now = max(t_now, int(rec[0][0]) + 30_000)
     cv2.destroyAllWindows()
 
 
